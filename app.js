@@ -10,7 +10,8 @@ const LANGS = [
   ["en", "영어"],
 ];
 let lang = "ko";
-const voiceBase = () => `${VOICE_BASE}/${lang}/`;
+// Operators not yet released on global servers (ops[i][6]) only have Japanese voices.
+const voiceUrl = (line) => `${VOICE_BASE}/${ops[line[0]][6] ? "ja" : lang}/${line[3]}.mp3`;
 const RARITY = [
   [6, "★★★★★★", "#F57F03"],
   [5, "★★★★★", "#FAEAB3"],
@@ -102,7 +103,12 @@ function card(lineIdx, sim) {
   const p = document.createElement("div");
   p.className = "text";
   p.dataset.line = lineIdx;
-  p.append(lastQuery ? highlighted(text, lastQuery) : text);
+  if (!text) {
+    p.classList.add("voice-only");
+    p.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+  } else {
+    p.append(lastQuery ? highlighted(text, lastQuery) : text);
+  }
 
   body.append(meta, p);
   el.append(av, body);
@@ -362,7 +368,7 @@ function play(cardEl, lineIdx) {
     raf = requestAnimationFrame(tick);
   };
   audio.onended = stop;
-  audio.src = `${voiceBase()}${lines[lineIdx][3]}.mp3`;
+  audio.src = voiceUrl(lines[lineIdx]);
   audio.play().catch(() => {});
 }
 

@@ -18,9 +18,16 @@ PROFESSION = {
 }
 
 
-def fetch(region, name):
-    with urllib.request.urlopen(BASE.format(region) + name, timeout=120) as r:
+CN_BASE = "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData/master/zh_CN/gamedata/excel/"
+
+
+def fetch_url(url):
+    with urllib.request.urlopen(url, timeout=120) as r:
         return json.load(r)
+
+
+def fetch(region, name):
+    return fetch_url(BASE.format(region) + name)
 
 
 def to_hiragana(s):
@@ -105,13 +112,36 @@ def build(lang, ko_titles=None, ko_names=None):
         out["names"] = [reader(n) for n in native]
     if ko_names:
         out["native"] = native
+    return words, ops, out
+
+
+def add_unreleased(out, unreleased, ko_titles):
+    """Append CN-only operators: no text in any global language, Japanese voice only.
+
+    Their ops carry a 7th field (1) so the page plays ja/ voices and the voice fetcher
+    only collects them for Japanese.
+    """
+    for n, (char_id, info, words) in enumerate(unreleased, 1):
+        op = len(out["ops"])
+        rarity = int(str(info.get("rarity", "TIER_1")).replace("TIER_", "") or 1)
+        out["ops"].append([char_id, char_id, f"알 수 없음 {n}", "", rarity, info.get("profession", ""), 1])
+        if "native" in out:
+            out["native"].append("")
+        if "names" in out:
+            out["names"].append("")
+        for w in words:
+            title = ko_titles["voice"].get(w["voiceId"]) or ""
+            asset = (w.get("voiceAsset") or f'{char_id}/{w["voiceId"]}').replace("#", "__").lower()
+            out["lines"].append([op, title, "", asset])
+
+
+def write(lang, out):
     payload = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
     DATA.mkdir(parents=True, exist_ok=True)
     (DATA / f"voices.{lang}.json").write_text(payload, encoding="utf-8")
     if lang == "ko":
         (DATA / "voices.json").write_text(payload, encoding="utf-8")
-    print(f"{lang}: {len(ops)} voice sets, {len(lines)} lines", file=sys.stderr)
-    return words, ops
+    print(f"{lang}: {len(out['ops'])} voice sets, {len(out['lines'])} lines", file=sys.stderr)
 
 
 def korean_titles(words):
@@ -123,12 +153,31 @@ def korean_titles(words):
     return {"word": by_word, "voice": {k: c.most_common(1)[0][0] for k, c in counts.items()}}
 
 
+def unreleased_operators(global_ids):
+    """Operators that exist on the CN server but on none of the global servers yet."""
+    words = fetch_url(CN_BASE + "charword_table.json")["charWords"]
+    chars = fetch_url(CN_BASE + "character_table.json")
+    by_char = collections.defaultdict(dict)
+    for w in sorted(words.values(), key=lambda w: w["voiceIndex"]):
+        cid = w["charId"]
+        if cid.startswith("char_") and cid not in global_ids and w["wordKey"] == cid and cid in chars:
+            by_char[cid].setdefault(w["voiceId"], w)
+    order = sorted(by_char, key=lambda c: (int(c.split("_")[1]), c))
+    return [(c, chars[c], list(by_char[c].values())) for c in order]
+
+
 def main():
-    ko_words, ko_ops = build("ko")
+    ko_words, ko_ops, ko_out = build("ko")
     titles = korean_titles(ko_words)
     names = {"char": {o[1]: o[2] for o in ko_ops}, "sub": {o[0]: o[3] for o in ko_ops}}
+    unreleased = unreleased_operators({o[1] for o in ko_ops})
+    add_unreleased(ko_out, unreleased, titles)
+    write("ko", ko_out)
     for lang in ("en", "ja"):
-        build(lang, titles, names)
+        _, _, out = build(lang, titles, names)
+        add_unreleased(out, unreleased, titles)
+        write(lang, out)
+    print(f"unreleased operators: {len(unreleased)}", file=sys.stderr)
 
 
 if __name__ == "__main__":
