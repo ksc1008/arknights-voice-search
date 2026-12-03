@@ -44,7 +44,7 @@ def make_reader():
     return read
 
 
-def build(lang, ko_titles=None):
+def build(lang, ko_titles=None, ko_names=None):
     region = LANGS[lang]
     words = fetch(region, "charword_table.json")["charWords"]
     chars = fetch(region, "character_table.json")
@@ -57,7 +57,7 @@ def build(lang, ko_titles=None):
         if s.get("voiceId"):
             skin_name[s["voiceId"]] = (s.get("displaySkin") or {}).get("skinName")
 
-    ops, op_index, lines, seen, title_order = [], {}, [], set(), {}
+    ops, op_index, lines, seen, title_order, native = [], {}, [], set(), {}, []
     ordered = sorted(words.values(), key=lambda w: (w["charId"], w["wordKey"] != w["charId"], w["wordKey"], w["voiceIndex"]))
     for w in ordered:
         text = (w.get("voiceText") or "").strip()
@@ -84,6 +84,10 @@ def build(lang, ko_titles=None):
             prof = (patch.get(key) or info).get("profession", "")
             rarity = int(str(info.get("rarity", "TIER_1")).replace("TIER_", "") or 1)
             op_index[key] = len(ops)
+            native.append(base)
+            if ko_names:  # operator names are always shown in Korean
+                base = ko_names["char"].get(w["charId"], base)
+                sub = ko_names["sub"].get(key, sub)
             ops.append([key, w["charId"], base, sub, rarity, prof])
 
         title = w.get("voiceTitle") or ""
@@ -98,14 +102,16 @@ def build(lang, ko_titles=None):
 
     out = {"ops": ops, "lines": lines, "titles": sorted(title_order, key=lambda t: (title_order[t], t))}
     if lang == "ja":
-        out["names"] = [reader(o[2]) for o in ops]
+        out["names"] = [reader(n) for n in native]
+    if ko_names:
+        out["native"] = native
     payload = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
     DATA.mkdir(parents=True, exist_ok=True)
     (DATA / f"voices.{lang}.json").write_text(payload, encoding="utf-8")
     if lang == "ko":
         (DATA / "voices.json").write_text(payload, encoding="utf-8")
     print(f"{lang}: {len(ops)} voice sets, {len(lines)} lines", file=sys.stderr)
-    return words
+    return words, ops
 
 
 def korean_titles(words):
@@ -118,10 +124,11 @@ def korean_titles(words):
 
 
 def main():
-    ko_words = build("ko")
+    ko_words, ko_ops = build("ko")
     titles = korean_titles(ko_words)
+    names = {"char": {o[1]: o[2] for o in ko_ops}, "sub": {o[0]: o[3] for o in ko_ops}}
     for lang in ("en", "ja"):
-        build(lang, titles)
+        build(lang, titles, names)
 
 
 if __name__ == "__main__":

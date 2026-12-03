@@ -393,6 +393,7 @@ async function loadLang(code) {
     if (!idx.has(charId)) {
       idx.set(charId, chars.length);
       const norms = [normalize(name).text];
+      if (data.native) norms.push(normalize(data.native[i]).text);
       if (data.names) norms.push(...data.names[i].split(" ").map((n) => normalize(n).text));
       chars.push({ id: charId, name, rarity, profs: [prof], norms });
     } else {
