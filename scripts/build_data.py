@@ -58,7 +58,8 @@ def main():
             ops.append([key, w["charId"], base, sub, rarity, prof])
         title = w.get("voiceTitle") or ""
         title_order[title] = min(title_order.get(title, 999), w.get("voiceIndex") or 999)
-        lines.append([op_index[key], title, text])
+        asset = (w.get("voiceAsset") or f'{key}/{w["voiceId"]}').replace("#", "__").lower()
+        lines.append([op_index[key], title, text, asset])
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({"ops": ops, "lines": lines, "titles": sorted(title_order, key=lambda t: (title_order[t], t))}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

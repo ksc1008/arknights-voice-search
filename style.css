@@ -110,7 +110,7 @@ header {
 .card .name { font-weight: 600; }
 .card .sub, .card .title { color: var(--muted); }
 .card .title::before { content: "·"; margin-right: 6px; }
-.card .text { margin-top: 3px; cursor: copy; word-break: keep-all; overflow-wrap: anywhere; white-space: pre-line; }
+.card .text { margin-top: 3px; cursor: pointer; word-break: keep-all; overflow-wrap: anywhere; white-space: pre-line; }
 .card mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
 .card .sim { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); opacity: .7; }
 
@@ -202,3 +202,13 @@ footer { padding: 8px 16px 28px; text-align: center; color: var(--muted); font-s
   body.drawer .scrim { opacity: 1; pointer-events: auto; }
   .filter-btn { display: grid; }
 }
+
+/* Voice playback */
+.card { transition: border-color .15s; }
+.card.playing, .card.loading-voice { border-color: var(--accent); }
+.card.loading-voice .av { animation: pulse 1s ease-in-out infinite; }
+.card.playing .av { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); animation: beat 1.2s ease-in-out infinite; }
+.card.novoice { animation: shake .35s; }
+@keyframes pulse { 50% { opacity: .5; } }
+@keyframes beat { 50% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 6px var(--mark); } }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }

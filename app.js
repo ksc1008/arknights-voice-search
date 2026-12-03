@@ -2,6 +2,8 @@ import { highlightRanges, normalize } from "./search.js";
 
 const AVATAR = "https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/";
 const PAGE = 40;
+const VOICE = "https://torappu.prts.wiki/assets/audio/";
+const VOICE_DIRS = ["voice_kr", "voice"];
 const RARITY = [
   [6, "★★★★★★", "#F57F03"],
   [5, "★★★★★", "#FAEAB3"],
@@ -18,7 +20,6 @@ const input = $("q");
 const list = $("list");
 const opsRow = $("ops");
 const chip = $("chip");
-const toast = $("toast");
 
 let ops = [];        // [wordKey, charId, name, sub]
 let lines = [];      // [opIdx, title, text]
@@ -93,6 +94,7 @@ function card(lineIdx, sim) {
 
   const p = document.createElement("div");
   p.className = "text";
+  p.dataset.line = lineIdx;
   p.append(lastQuery ? highlighted(text, lastQuery) : text);
 
   body.append(meta, p);
@@ -115,6 +117,7 @@ function renderMore() {
 }
 
 function renderResults(res) {
+  stop();
   results = res;
   shown = 0;
   list.replaceChildren();
@@ -275,14 +278,43 @@ list.addEventListener("click", (e) => {
   const av = e.target.closest(".av");
   if (av) return setFilter(av.dataset.char);
   const t = e.target.closest(".text");
-  if (t && !getSelection().toString()) {
-    navigator.clipboard?.writeText(t.textContent).then(() => {
-      toast.classList.add("show");
-      clearTimeout(toast._t);
-      toast._t = setTimeout(() => toast.classList.remove("show"), 1100);
-    });
-  }
+  if (t && !getSelection().toString()) play(t.closest(".card"), Number(t.dataset.line));
 });
+
+const audio = new Audio();
+let playingCard = null;
+
+function stop() {
+  audio.pause();
+  playingCard?.classList.remove("playing", "loading-voice");
+  playingCard = null;
+}
+
+function play(cardEl, lineIdx) {
+  if (playingCard === cardEl) return stop();
+  stop();
+  playingCard = cardEl;
+  cardEl.classList.add("loading-voice");
+  const asset = lines[lineIdx][3];
+  let attempt = 0;
+  const tryNext = () => {
+    if (playingCard !== cardEl) return;
+    if (attempt >= VOICE_DIRS.length) {
+      stop();
+      cardEl.classList.add("novoice");
+      setTimeout(() => cardEl.classList.remove("novoice"), 500);
+      return;
+    }
+    audio.src = `${VOICE}${VOICE_DIRS[attempt++]}/${asset}.wav`;
+    audio.play().catch(() => {});
+  };
+  audio.onerror = tryNext;
+  audio.onplaying = () => {
+    if (playingCard === cardEl) cardEl.classList.replace("loading-voice", "playing");
+  };
+  audio.onended = stop;
+  tryNext();
+}
 
 new IntersectionObserver((entries) => {
   if (entries[0].isIntersecting && shown < results.length) renderMore();
