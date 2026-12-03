@@ -2,8 +2,8 @@ import { highlightRanges, normalize, romajiToHiragana } from "./search.js";
 
 const AVATAR = "https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/";
 const PAGE = 40;
-// Public URL of the Cloudflare R2 bucket filled by ksc1008/arknights-voice-search-voices.
-const VOICE_BASE = "https://pub-f2c9fcb983984770a2cd95b11b488327.r2.dev";
+// Cloudflare Worker in front of the R2 bucket (code: ksc1008/arknights-voice-search-voices/worker).
+const VOICE_BASE = "https://arknights-voices.ksc1008-c9a.workers.dev";
 const LANGS = [
   ["ko", "한국어"],
   ["ja", "일본어"],
