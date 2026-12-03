@@ -20,5 +20,6 @@ python3 -m http.server
 ## 출처
 
 - 대사: [Kengxxiao/ArknightsGameData_YoStar](https://github.com/Kengxxiao/ArknightsGameData_YoStar) (`ko_KR`)
+- 음성: [ksc1008/arknights-voice-search-voices](https://github.com/ksc1008/arknights-voice-search-voices) (PRTS에서 수집)
 - 아바타: [yuanyan3060/ArknightsGameResource](https://github.com/yuanyan3060/ArknightsGameResource)
 - 게임 텍스트와 이미지의 저작권은 Hypergryph와 Yostar에 있습니다. 비상업 팬 프로젝트입니다.

@@ -2,8 +2,7 @@ import { highlightRanges, normalize } from "./search.js";
 
 const AVATAR = "https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/";
 const PAGE = 40;
-const VOICE = "https://torappu.prts.wiki/assets/audio/";
-const VOICE_DIRS = ["voice_kr", "voice"];
+const VOICE = "https://ksc1008.github.io/arknights-voice-search-voices/voices/";
 const RARITY = [
   [6, "★★★★★★", "#F57F03"],
   [5, "★★★★★", "#FAEAB3"],
@@ -295,25 +294,18 @@ function play(cardEl, lineIdx) {
   stop();
   playingCard = cardEl;
   cardEl.classList.add("loading-voice");
-  const asset = lines[lineIdx][3];
-  let attempt = 0;
-  const tryNext = () => {
+  audio.onerror = () => {
     if (playingCard !== cardEl) return;
-    if (attempt >= VOICE_DIRS.length) {
-      stop();
-      cardEl.classList.add("novoice");
-      setTimeout(() => cardEl.classList.remove("novoice"), 500);
-      return;
-    }
-    audio.src = `${VOICE}${VOICE_DIRS[attempt++]}/${asset}.wav`;
-    audio.play().catch(() => {});
+    stop();
+    cardEl.classList.add("novoice");
+    setTimeout(() => cardEl.classList.remove("novoice"), 500);
   };
-  audio.onerror = tryNext;
   audio.onplaying = () => {
     if (playingCard === cardEl) cardEl.classList.replace("loading-voice", "playing");
   };
   audio.onended = stop;
-  tryNext();
+  audio.src = `${VOICE}${lines[lineIdx][3]}.mp3`;
+  audio.play().catch(() => {});
 }
 
 new IntersectionObserver((entries) => {
