@@ -120,7 +120,7 @@ function renderResults(res) {
   list.replaceChildren();
   window.scrollTo({ top: 0 });
   if (!res.length) {
-    if (lastQuery || filterChar != null) {
+    if (lastQuery) {
       list.innerHTML = '<div class="empty"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21M8 10.5h5"/></svg></div>';
     }
     return;
@@ -175,10 +175,7 @@ function run() {
   if (!ready) return;
   if (!q) {
     ++reqId;
-    if (!mask) return renderResults([]);
-    const res = [];
-    for (let i = 0; i < lines.length; i++) if (mask[i]) res.push([i, null]);
-    return renderResults(res);
+    return renderResults([]);
   }
   worker.postMessage({ type: "search", id: ++reqId, q, mask });
 }
@@ -262,7 +259,8 @@ function setFilter(charId) {
     chip.hidden = false;
     chip.querySelector("img").src = avatarUrl(chars[i].id);
     chip.querySelector("span").textContent = chars[i].name;
-    if (normalize(input.value).text && chars[i].norm.includes(normalize(input.value).text)) input.value = "";
+    input.value = "";
+    input.focus();
   }
   updateMask();
   run();

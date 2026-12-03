@@ -148,9 +148,9 @@ footer { padding: 8px 16px 28px; text-align: center; color: var(--muted); font-s
 }
 .rarity .chip-f {
   background: var(--chip-bg); color: var(--c);
-  letter-spacing: -1px; font-size: 14px; opacity: .55;
+  letter-spacing: -1px; font-size: 14px;
 }
-.rarity .chip-f.on { opacity: 1; border-color: var(--c); background: var(--chip-bg-on); }
+.rarity .chip-f.on { border-color: var(--c); background: var(--chip-bg-on); }
 .prof { display: grid; grid-template-columns: repeat(4, auto); justify-content: stretch; }
 .prof .chip-f {
   padding: 0 7px; font-size: 12px;
