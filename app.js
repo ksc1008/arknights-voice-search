@@ -2,13 +2,15 @@ import { highlightRanges, normalize, romajiToHiragana } from "./search.js";
 
 const AVATAR = "https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/";
 const PAGE = 40;
+// Public URL of the Cloudflare R2 bucket filled by ksc1008/arknights-voice-search-voices.
+const VOICE_BASE = "";
 const LANGS = [
-  ["ko", "한국어", "https://ksc1008.github.io/arknights-voice-search-voices/voices/"],
-  ["ja", "일본어", "https://ksc1008.github.io/arknights-voice-search-voices-ja/voices/"],
-  ["en", "영어", "https://ksc1008.github.io/arknights-voice-search-voices-en/voices/"],
+  ["ko", "한국어"],
+  ["ja", "일본어"],
+  ["en", "영어"],
 ];
 let lang = "ko";
-const voiceBase = () => LANGS.find((l) => l[0] === lang)[2];
+const voiceBase = () => `${VOICE_BASE}/${lang}/`;
 const RARITY = [
   [6, "★★★★★★", "#F57F03"],
   [5, "★★★★★", "#FAEAB3"],
