@@ -2,6 +2,16 @@ import { highlightRanges, normalize } from "./search.js";
 
 const AVATAR = "https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/";
 const PAGE = 40;
+const RARITY = [
+  [6, "★★★★★★", "#F57F03"],
+  [5, "★★★★★", "#FAEAB3"],
+  [4, "★★★★", "#E0D9E8"],
+  [3, "~★★★", "#FFFFFF"],
+];
+const PROFESSIONS = [
+  ["PIONEER", "뱅가드"], ["WARRIOR", "가드"], ["TANK", "디펜더"], ["SNIPER", "스나이퍼"],
+  ["CASTER", "캐스터"], ["MEDIC", "메딕"], ["SUPPORT", "서포터"], ["SPECIAL", "스페셜리스트"],
+];
 
 const $ = (id) => document.getElementById(id);
 const input = $("q");
@@ -21,6 +31,11 @@ let filterChar = null;
 let results = [];    // [[lineIdx, sim]]
 let shown = 0;
 let lastQuery = "";
+const selRarity = new Set();
+const selProf = new Set();
+let selTitle = "";
+let mask = null;
+const tier = (r) => (r <= 3 ? 3 : r);
 
 const avatarUrl = (key) => AVATAR + encodeURIComponent(key) + ".png";
 
@@ -119,6 +134,8 @@ function renderOps(query) {
   if (!q || filterChar != null) return;
   const hits = [];
   for (let i = 0; i < chars.length; i++) {
+    if (selRarity.size && !selRarity.has(tier(chars[i].rarity))) continue;
+    if (selProf.size && !chars[i].profs.some((p) => selProf.has(p))) continue;
     const n = chars[i].norm;
     if (n.includes(q)) hits.push([n === q ? 0 : n.startsWith(q) ? 1 : 2, i]);
   }
@@ -143,6 +160,9 @@ function syncHash() {
   const p = new URLSearchParams();
   if (input.value.trim()) p.set("q", input.value.trim());
   if (filterChar != null) p.set("c", chars[filterChar].id);
+  if (selRarity.size) p.set("r", [...selRarity].join(","));
+  if (selProf.size) p.set("p", [...selProf].join(","));
+  if (selTitle) p.set("t", selTitle);
   const h = p.toString();
   history.replaceState(null, "", h ? "#" + h : location.pathname + location.search);
 }
@@ -154,12 +174,13 @@ function run() {
   syncHash();
   if (!ready) return;
   if (!q) {
-    if (filterChar == null) return renderResults([]);
+    ++reqId;
+    if (!mask) return renderResults([]);
     const res = [];
-    for (let i = 0; i < lines.length; i++) if (charOf[i] === filterChar) res.push([i, null]);
+    for (let i = 0; i < lines.length; i++) if (mask[i]) res.push([i, null]);
     return renderResults(res);
   }
-  worker.postMessage({ type: "search", id: ++reqId, q, op: filterChar });
+  worker.postMessage({ type: "search", id: ++reqId, q, mask });
 }
 
 let timer = 0;
@@ -167,6 +188,70 @@ input.addEventListener("input", () => {
   clearTimeout(timer);
   timer = setTimeout(run, 90);
 });
+
+function updateMask() {
+  const active = filterChar != null || selRarity.size || selProf.size || selTitle;
+  $("reset").hidden = !(selRarity.size || selProf.size || selTitle);
+  $("filterBtn").classList.toggle("active", !!(selRarity.size || selProf.size || selTitle));
+  if (!active) { mask = null; return; }
+  mask = new Uint8Array(lines.length);
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const op = ops[l[0]];
+    if (filterChar != null && charOf[i] !== filterChar) continue;
+    if (selRarity.size && !selRarity.has(tier(op[4]))) continue;
+    if (selProf.size && !selProf.has(op[5])) continue;
+    if (selTitle && l[1] !== selTitle) continue;
+    mask[i] = 1;
+  }
+}
+
+function buildFilters(titles) {
+  const rar = $("rarity");
+  for (const [r, label, color] of RARITY) {
+    const b = document.createElement("button");
+    b.className = "chip-f";
+    b.textContent = label;
+    b.dataset.v = r;
+    b.style.setProperty("--c", color);
+    rar.append(b);
+  }
+  const prof = $("prof");
+  for (const [code, label] of PROFESSIONS) {
+    const b = document.createElement("button");
+    b.className = "chip-f";
+    b.textContent = label;
+    b.dataset.v = code;
+    prof.append(b);
+  }
+  const sel = $("title");
+  for (const t of titles) sel.append(new Option(t, t));
+
+  const toggle = (set, root, parse) => (e) => {
+    const b = e.target.closest(".chip-f");
+    if (!b) return;
+    const v = parse(b.dataset.v);
+    if (set.has(v)) set.delete(v); else set.add(v);
+    syncFilterUi();
+    updateMask();
+    run();
+  };
+  rar.addEventListener("click", toggle(selRarity, rar, Number));
+  prof.addEventListener("click", toggle(selProf, prof, String));
+  sel.addEventListener("change", () => { selTitle = sel.value; updateMask(); run(); });
+  $("reset").addEventListener("click", () => {
+    selRarity.clear(); selProf.clear(); selTitle = "";
+    syncFilterUi(); updateMask(); run();
+  });
+  $("filterBtn").addEventListener("click", () => document.body.classList.add("drawer"));
+  $("scrim").addEventListener("click", () => document.body.classList.remove("drawer"));
+}
+
+function syncFilterUi() {
+  for (const b of $("rarity").children) b.classList.toggle("on", selRarity.has(Number(b.dataset.v)));
+  for (const b of $("prof").children) b.classList.toggle("on", selProf.has(b.dataset.v));
+  $("title").value = selTitle;
+}
 
 function setFilter(charId) {
   const i = chars.findIndex((c) => c.id === charId);
@@ -179,6 +264,7 @@ function setFilter(charId) {
     chip.querySelector("span").textContent = chars[i].name;
     if (normalize(input.value).text && chars[i].norm.includes(normalize(input.value).text)) input.value = "";
   }
+  updateMask();
   run();
 }
 
@@ -213,14 +299,24 @@ async function init() {
   lines = data.lines;
 
   const idx = new Map();
-  for (const [key, charId, name, sub] of ops) {
+  for (const [key, charId, name, sub, rarity, prof] of ops) {
     if (!idx.has(charId)) {
       idx.set(charId, chars.length);
-      chars.push({ id: charId, name, norm: normalize(name).text });
+      chars.push({ id: charId, name, rarity, profs: [prof], norm: normalize(name).text });
+    } else {
+      const c = chars[idx.get(charId)];
+      if (!c.profs.includes(prof)) c.profs.push(prof);
     }
   }
   charOf = new Int32Array(lines.length);
   lines.forEach((l, i) => { charOf[i] = idx.get(ops[l[0]][1]); });
+
+  buildFilters(data.titles || []);
+  for (const r of (params.get("r") || "").split(",")) if (r) selRarity.add(Number(r));
+  for (const p of (params.get("p") || "").split(",")) if (p) selProf.add(p);
+  selTitle = params.get("t") || "";
+  syncFilterUi();
+  updateMask();
 
   worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
   worker.onmessage = (e) => {
@@ -237,7 +333,7 @@ async function init() {
       renderResults(res);
     }
   };
-  worker.postMessage({ type: "init", texts: lines.map((l) => l[2]), lineOps: charOf });
+  worker.postMessage({ type: "init", texts: lines.map((l) => l[2]) });
   renderOps(input.value);
 }
 

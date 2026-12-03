@@ -10,6 +10,19 @@
 </head>
 <body>
   <div id="loading" class="loading"></div>
+  <div id="scrim" class="scrim"></div>
+  <aside id="side" class="side">
+    <div id="rarity" class="chips rarity"></div>
+    <div class="select">
+      <select id="title" aria-label="대사 타입"><option value="">전체</option></select>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+    </div>
+    <div id="prof" class="chips prof"></div>
+    <button id="reset" class="reset" hidden aria-label="초기화">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg>
+    </button>
+  </aside>
+  <div class="page">
   <header>
     <div class="bar">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
@@ -18,6 +31,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
       </button>
       <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="대사 검색" aria-label="대사 검색" autofocus>
+      <button id="filterBtn" class="filter-btn" aria-label="필터">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+        <i></i>
+      </button>
     </div>
     <div id="ops" class="ops"></div>
   </header>
@@ -25,6 +42,7 @@
   <div id="sentinel"></div>
   <div id="toast" class="toast">복사됨</div>
   <footer>© Hypergryph · Yostar</footer>
+  </div>
   <script type="module" src="app.js"></script>
 </body>
 </html>

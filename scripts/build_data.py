@@ -28,7 +28,7 @@ def main():
         if s.get("voiceId"):
             skin_name[s["voiceId"]] = (s.get("displaySkin") or {}).get("skinName")
 
-    ops, op_index, lines, seen = [], {}, [], set()
+    ops, op_index, lines, seen, title_order = [], {}, [], set(), {}
     ordered = sorted(words.values(), key=lambda w: (w["charId"], w["wordKey"] != w["charId"], w["wordKey"], w["voiceIndex"]))
     for w in ordered:
         text = (w.get("voiceText") or "").strip()
@@ -51,12 +51,17 @@ def main():
                     sub = PROFESSION.get(patch[key].get("profession"), "")
                 else:
                     sub = skin_name.get(key) or ""
+            info = chars.get(w["charId"], {})
+            prof = (patch.get(key) or info).get("profession", "")
+            rarity = int(str(info.get("rarity", "TIER_1")).replace("TIER_", "") or 1)
             op_index[key] = len(ops)
-            ops.append([key, w["charId"], base, sub])
-        lines.append([op_index[key], w.get("voiceTitle") or "", text])
+            ops.append([key, w["charId"], base, sub, rarity, prof])
+        title = w.get("voiceTitle") or ""
+        title_order[title] = min(title_order.get(title, 999), w.get("voiceIndex") or 999)
+        lines.append([op_index[key], title, text])
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"ops": ops, "lines": lines}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    OUT.write_text(json.dumps({"ops": ops, "lines": lines, "titles": sorted(title_order, key=lambda t: (title_order[t], t))}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{len(ops)} voice sets, {len(lines)} lines -> {OUT}", file=sys.stderr)
 
 
