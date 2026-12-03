@@ -99,12 +99,9 @@ function card(lineIdx, sim) {
   body.append(meta, p);
   el.append(av, body);
 
-  if (sim != null) {
-    const bar = document.createElement("div");
-    bar.className = "sim";
-    bar.style.width = `${Math.max(4, Math.round(sim * 100))}%`;
-    el.append(bar);
-  }
+  const bar = document.createElement("div");
+  bar.className = "progress";
+  el.append(bar);
   return el;
 }
 
@@ -286,9 +283,22 @@ list.addEventListener("click", (e) => {
 const audio = new Audio();
 let playingCard = null;
 
+let raf = 0;
+
+function tick() {
+  if (!playingCard) return;
+  const bar = playingCard.querySelector(".progress");
+  if (audio.duration) bar.style.width = `${(audio.currentTime / audio.duration) * 100}%`;
+  raf = requestAnimationFrame(tick);
+}
+
 function stop() {
   audio.pause();
-  playingCard?.classList.remove("playing", "loading-voice");
+  cancelAnimationFrame(raf);
+  if (playingCard) {
+    playingCard.classList.remove("playing", "loading-voice");
+    playingCard.querySelector(".progress").style.width = "0";
+  }
   playingCard = null;
 }
 
@@ -304,7 +314,10 @@ function play(cardEl, lineIdx) {
     setTimeout(() => cardEl.classList.remove("novoice"), 500);
   };
   audio.onplaying = () => {
-    if (playingCard === cardEl) cardEl.classList.replace("loading-voice", "playing");
+    if (playingCard !== cardEl) return;
+    cardEl.classList.replace("loading-voice", "playing");
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(tick);
   };
   audio.onended = stop;
   audio.src = `${VOICE}${lines[lineIdx][3]}.mp3`;
