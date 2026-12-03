@@ -1,4 +1,4 @@
-"""Build data/voices.{lang}.json from the Yostar game data dump.
+"""Build data/voices.{lang}.json from the global-server game data (ArknightsAssets/ArknightsGamedata).
 
 Korean is also written to data/voices.json (used by the voice repositories).
 Japanese lines get hiragana readings so kana and romaji queries can match kanji.
@@ -9,9 +9,9 @@ import sys
 import urllib.request
 from pathlib import Path
 
-BASE = "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData_YoStar/main/{}/gamedata/excel/"
+BASE = "https://raw.githubusercontent.com/ArknightsAssets/ArknightsGamedata/master/{}/gamedata/excel/"
 DATA = Path(__file__).resolve().parent.parent / "data"
-LANGS = {"ko": "ko_KR", "en": "en_US", "ja": "ja_JP"}
+LANGS = {"ko": "kr", "en": "en", "ja": "jp"}
 PROFESSION = {
     "PIONEER": "뱅가드", "WARRIOR": "가드", "TANK": "디펜더", "SNIPER": "스나이퍼",
     "CASTER": "캐스터", "MEDIC": "메딕", "SUPPORT": "서포터", "SPECIAL": "스페셜리스트",
