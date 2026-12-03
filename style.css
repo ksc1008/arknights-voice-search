@@ -210,3 +210,11 @@ footer { padding: 8px 16px 28px; text-align: center; color: var(--muted); font-s
 .card.playing, .card.loading-voice { border-color: var(--play); }
 .card.novoice { animation: shake .35s; }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+/* Language */
+.seg { display: flex; padding: 3px; gap: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.seg button {
+  flex: 1; height: 34px; border: 0; border-radius: 9px; background: transparent;
+  color: var(--muted); font: inherit; font-size: 14px; cursor: pointer;
+}
+.seg button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }

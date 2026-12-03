@@ -12,7 +12,8 @@ python3 -m http.server
 
 ## 동작 방식
 
-- `scripts/build_data.py`가 한국 서버 게임 데이터에서 `data/voices.json`을 만듭니다.
+- `scripts/build_data.py`가 게임 데이터에서 언어별 `data/voices.{ko,ja,en}.json`을 만듭니다. 일본어는 `fugashi`로 히라가나 읽기를 함께 넣습니다 (`pip install fugashi unidic-lite`).
+- 일본어 검색은 한자, 히라가나, 가타카나, 로마자 입력을 모두 받습니다. 로마자는 히라가나로 바꿔 읽기와 비교합니다.
 - `search.js`는 음절 1~3-gram과 자모 3-gram으로 TF-IDF 벡터를 만들고 코사인 유사도로 순위를 매깁니다. 오타나 어미 차이가 있어도 가까운 대사가 위에 옵니다.
 - 인덱스는 브라우저의 Web Worker에서 만들어지므로 서버가 필요 없습니다.
 - `.github/workflows/update-data.yml`이 매주 데이터를 갱신합니다.

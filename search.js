@@ -13,21 +13,30 @@ const CONTAINS_BONUS = 0.35;
 const HANGUL_BASE = 0xac00;
 const HANGUL_END = 0xd7a3;
 
+function keep(c) {
+  return (
+    (c >= HANGUL_BASE && c <= HANGUL_END) ||
+    (c >= 0x3131 && c <= 0x318e) ||
+    (c >= 0x61 && c <= 0x7a) ||
+    (c >= 0x30 && c <= 0x39) ||
+    (c >= 0x3041 && c <= 0x309f) ||
+    (c >= 0x30a1 && c <= 0x30fa) ||
+    (c >= 0x3400 && c <= 0x9fff)
+  );
+}
+
+// Lowercase, width-fold, katakana -> hiragana, drop punctuation, spaces and long-vowel marks.
+// `pos[i]` is the index in `text` of the i-th kept character.
 export function normalize(text) {
-  const src = text.normalize("NFC").toLowerCase();
   let out = "";
   const pos = [];
-  for (let i = 0; i < src.length; i++) {
-    const c = src.charCodeAt(i);
-    if (
-      (c >= HANGUL_BASE && c <= HANGUL_END) ||
-      (c >= 0x3131 && c <= 0x318e) ||
-      (c >= 0x61 && c <= 0x7a) ||
-      (c >= 0x30 && c <= 0x39) ||
-      (c >= 0x3040 && c <= 0x30ff) ||
-      (c >= 0x4e00 && c <= 0x9fff)
-    ) {
-      out += src[i];
+  for (let i = 0; i < text.length; i++) {
+    const n = text[i].normalize("NFKC").toLowerCase();
+    for (let j = 0; j < n.length; j++) {
+      let c = n.charCodeAt(j);
+      if (c >= 0x30a1 && c <= 0x30f6) c -= 0x60;
+      if (!keep(c)) continue;
+      out += String.fromCharCode(c);
       pos.push(i);
     }
   }
@@ -159,28 +168,109 @@ export class Index {
   }
 }
 
-// Character ranges in `text` covered by syllable bigrams shared with `query`.
+// Character ranges in `text` that share n-grams (or, for Latin text, words) with `query`.
 export function highlightRanges(text, query) {
+  if (/[a-z]/i.test(query) && !/[\u3040-\u9fff\uac00-\ud7a3]/.test(query)) return wordRanges(text, query);
   const q = normalize(query).text;
   const { text: t, pos } = normalize(text);
   if (!q || !t) return [];
+  const n = q.length === 1 ? 1 : /[\u3040-\u309f]/.test(q) && q.length >= 3 ? 3 : 2;
+  const grams = new Set();
+  for (let i = 0; i + n <= q.length; i++) grams.add(q.substr(i, n));
   const mark = new Uint8Array(t.length);
-  if (q.length === 1) {
-    for (let i = 0; i < t.length; i++) if (t[i] === q) mark[i] = 1;
-  } else {
-    const grams = new Set();
-    for (let i = 0; i + 2 <= q.length; i++) grams.add(q.substr(i, 2));
-    for (let i = 0; i + 2 <= t.length; i++) {
-      if (grams.has(t.substr(i, 2))) mark[i] = mark[i + 1] = 1;
-    }
+  for (let i = 0; i + n <= t.length; i++) {
+    if (grams.has(t.substr(i, n))) mark.fill(1, i, i + n);
   }
   const ranges = [];
   for (let i = 0; i < t.length; i++) {
     if (!mark[i]) continue;
     let j = i;
     while (j + 1 < t.length && mark[j + 1] && pos[j + 1] - pos[j] <= 2) j++;
-    ranges.push([pos[i], pos[j] + 1]);
+    let end = pos[j] + 1;
+    while (text[end] === "ー" || text[end] === "ｰ") end++;
+    ranges.push([pos[i], end]);
     i = j;
   }
   return ranges;
+}
+
+function wordRanges(text, query) {
+  const words = query.toLowerCase().match(/[a-z0-9']{2,}/g);
+  if (!words) return [];
+  const lower = text.toLowerCase();
+  const ranges = [];
+  const re = /[a-z0-9']+/g;
+  let m;
+  while ((m = re.exec(lower))) {
+    const w = m[0];
+    if (words.some((q) => w === q || (q.length >= 3 && (w.startsWith(q) || q.startsWith(w) && w.length >= 3)))) {
+      ranges.push([m.index, m.index + w.length]);
+    }
+  }
+  return ranges;
+}
+
+// Romaji (Hepburn or Kunrei) to hiragana. Characters that are not romaji pass through.
+const ROMAJI = {
+  a: "あ", i: "い", u: "う", e: "え", o: "お",
+  ka: "か", ki: "き", ku: "く", ke: "け", ko: "こ", kya: "きゃ", kyu: "きゅ", kyo: "きょ",
+  ga: "が", gi: "ぎ", gu: "ぐ", ge: "げ", go: "ご", gya: "ぎゃ", gyu: "ぎゅ", gyo: "ぎょ",
+  sa: "さ", si: "し", shi: "し", su: "す", se: "せ", so: "そ",
+  sha: "しゃ", shu: "しゅ", she: "しぇ", sho: "しょ", sya: "しゃ", syu: "しゅ", syo: "しょ",
+  za: "ざ", zi: "じ", ji: "じ", zu: "ず", ze: "ぜ", zo: "ぞ",
+  ja: "じゃ", ju: "じゅ", je: "じぇ", jo: "じょ", zya: "じゃ", zyu: "じゅ", zyo: "じょ", jya: "じゃ", jyu: "じゅ", jyo: "じょ",
+  ta: "た", ti: "ち", chi: "ち", tu: "つ", tsu: "つ", te: "て", to: "と",
+  cha: "ちゃ", chu: "ちゅ", che: "ちぇ", cho: "ちょ", tya: "ちゃ", tyu: "ちゅ", tyo: "ちょ",
+  da: "だ", di: "ぢ", du: "づ", de: "で", do: "ど", dya: "ぢゃ", dyu: "ぢゅ", dyo: "ぢょ",
+  thi: "てぃ", dhi: "でぃ", twu: "とぅ", dwu: "どぅ",
+  na: "な", ni: "に", nu: "ぬ", ne: "ね", no: "の", nya: "にゃ", nyu: "にゅ", nyo: "にょ",
+  ha: "は", hi: "ひ", hu: "ふ", fu: "ふ", he: "へ", ho: "ほ", hya: "ひゃ", hyu: "ひゅ", hyo: "ひょ",
+  fa: "ふぁ", fi: "ふぃ", fe: "ふぇ", fo: "ふぉ",
+  ba: "ば", bi: "び", bu: "ぶ", be: "べ", bo: "ぼ", bya: "びゃ", byu: "びゅ", byo: "びょ",
+  pa: "ぱ", pi: "ぴ", pu: "ぷ", pe: "ぺ", po: "ぽ", pya: "ぴゃ", pyu: "ぴゅ", pyo: "ぴょ",
+  ma: "ま", mi: "み", mu: "む", me: "め", mo: "も", mya: "みゃ", myu: "みゅ", myo: "みょ",
+  ya: "や", yu: "ゆ", ye: "いぇ", yo: "よ",
+  ra: "ら", ri: "り", ru: "る", re: "れ", ro: "ろ", rya: "りゃ", ryu: "りゅ", ryo: "りょ",
+  la: "ら", li: "り", lu: "る", le: "れ", lo: "ろ",
+  wa: "わ", wi: "うぃ", we: "うぇ", wo: "を", vu: "ゔ", va: "ゔぁ", vi: "ゔぃ", ve: "ゔぇ", vo: "ゔぉ",
+  xa: "ぁ", xi: "ぃ", xu: "ぅ", xe: "ぇ", xo: "ぉ", xtu: "っ", xtsu: "っ", xya: "ゃ", xyu: "ゅ", xyo: "ょ",
+  nn: "ん", "n'": "ん", "-": "ー",
+};
+
+export function romajiToHiragana(input) {
+  const s = input.toLowerCase();
+  let out = "";
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === s[i + 1] && /[bcdfghjkmpqrstvwxyz]/.test(c)) {
+      out += "っ";
+      i++;
+      continue;
+    }
+    if (c === "n" && s[i + 1] === "n" && /[aiueoy]/.test(s[i + 2] || "")) {
+      out += "ん";
+      i++;
+      continue;
+    }
+    let hit = false;
+    for (let len = 4; len >= 1; len--) {
+      const k = s.substr(i, len);
+      if (k.length === len && ROMAJI[k]) {
+        out += ROMAJI[k];
+        i += len;
+        hit = true;
+        break;
+      }
+    }
+    if (hit) continue;
+    if (c === "n" && !/[aiueoy]/.test(s[i + 1] || "")) {
+      out += "ん";
+      i++;
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
 }

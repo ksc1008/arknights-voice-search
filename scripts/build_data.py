@@ -1,27 +1,56 @@
-"""Build data/voices.json from the Korean-server game data dump."""
+"""Build data/voices.{lang}.json from the Yostar game data dump.
+
+Korean is also written to data/voices.json (used by the voice repositories).
+Japanese lines get hiragana readings so kana and romaji queries can match kanji.
+"""
+import collections
 import json
 import sys
 import urllib.request
 from pathlib import Path
 
-BASE = "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData_YoStar/main/ko_KR/gamedata/excel/"
-OUT = Path(__file__).resolve().parent.parent / "data" / "voices.json"
+BASE = "https://raw.githubusercontent.com/Kengxxiao/ArknightsGameData_YoStar/main/{}/gamedata/excel/"
+DATA = Path(__file__).resolve().parent.parent / "data"
+LANGS = {"ko": "ko_KR", "en": "en_US", "ja": "ja_JP"}
 PROFESSION = {
     "PIONEER": "뱅가드", "WARRIOR": "가드", "TANK": "디펜더", "SNIPER": "스나이퍼",
     "CASTER": "캐스터", "MEDIC": "메딕", "SUPPORT": "서포터", "SPECIAL": "스페셜리스트",
 }
 
 
-def fetch(name):
-    with urllib.request.urlopen(BASE + name, timeout=120) as r:
+def fetch(region, name):
+    with urllib.request.urlopen(BASE.format(region) + name, timeout=120) as r:
         return json.load(r)
 
 
-def main():
-    words = fetch("charword_table.json")["charWords"]
-    chars = fetch("character_table.json")
-    skins = fetch("skin_table.json")["charSkins"]
-    patch = fetch("char_patch_table.json").get("patchChars", {})
+def to_hiragana(s):
+    return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in s)
+
+
+def make_reader():
+    import fugashi  # only needed for Japanese
+
+    tagger = fugashi.Tagger()
+
+    def read(text):
+        kana, pron = [], []
+        for w in tagger(text):
+            f = w.feature
+            kana.append(getattr(f, "kana", None) or w.surface)
+            pron.append(getattr(f, "pron", None) or w.surface)
+        a, b = to_hiragana("".join(kana)), to_hiragana("".join(pron))
+        return a if a == b else f"{a} {b}"
+
+    return read
+
+
+def build(lang, ko_titles=None):
+    region = LANGS[lang]
+    words = fetch(region, "charword_table.json")["charWords"]
+    chars = fetch(region, "character_table.json")
+    skins = fetch(region, "skin_table.json")["charSkins"]
+    patch = fetch(region, "char_patch_table.json").get("patchChars", {})
+    reader = make_reader() if lang == "ja" else None
 
     skin_name = {}
     for s in skins.values():
@@ -35,7 +64,7 @@ def main():
         if not text:
             continue
         key = w["wordKey"]
-        dedupe = (w["charId"], w.get("voiceTitle"), text)
+        dedupe = (w["charId"], w["voiceId"], text)
         if dedupe in seen:
             continue  # dialect / language variant sets repeat the same text
         seen.add(dedupe)
@@ -56,14 +85,43 @@ def main():
             rarity = int(str(info.get("rarity", "TIER_1")).replace("TIER_", "") or 1)
             op_index[key] = len(ops)
             ops.append([key, w["charId"], base, sub, rarity, prof])
+
         title = w.get("voiceTitle") or ""
+        if ko_titles is not None:  # UI is Korean in every language
+            title = ko_titles["word"].get(w["charWordId"]) or ko_titles["voice"].get(w["voiceId"]) or title
         title_order[title] = min(title_order.get(title, 999), w.get("voiceIndex") or 999)
         asset = (w.get("voiceAsset") or f'{key}/{w["voiceId"]}').replace("#", "__").lower()
-        lines.append([op_index[key], title, text, asset])
+        line = [op_index[key], title, text, asset]
+        if reader:
+            line.append(reader(text))
+        lines.append(line)
 
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"ops": ops, "lines": lines, "titles": sorted(title_order, key=lambda t: (title_order[t], t))}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"{len(ops)} voice sets, {len(lines)} lines -> {OUT}", file=sys.stderr)
+    out = {"ops": ops, "lines": lines, "titles": sorted(title_order, key=lambda t: (title_order[t], t))}
+    if lang == "ja":
+        out["names"] = [reader(o[2]) for o in ops]
+    payload = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
+    DATA.mkdir(parents=True, exist_ok=True)
+    (DATA / f"voices.{lang}.json").write_text(payload, encoding="utf-8")
+    if lang == "ko":
+        (DATA / "voices.json").write_text(payload, encoding="utf-8")
+    print(f"{lang}: {len(ops)} voice sets, {len(lines)} lines", file=sys.stderr)
+    return words
+
+
+def korean_titles(words):
+    by_word = {w["charWordId"]: w["voiceTitle"] for w in words.values() if w.get("voiceTitle")}
+    counts = collections.defaultdict(collections.Counter)
+    for w in words.values():
+        if w.get("voiceTitle"):
+            counts[w["voiceId"]][w["voiceTitle"]] += 1
+    return {"word": by_word, "voice": {k: c.most_common(1)[0][0] for k, c in counts.items()}}
+
+
+def main():
+    ko_words = build("ko")
+    titles = korean_titles(ko_words)
+    for lang in ("en", "ja"):
+        build(lang, titles)
 
 
 if __name__ == "__main__":

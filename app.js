@@ -1,8 +1,14 @@
-import { highlightRanges, normalize } from "./search.js";
+import { highlightRanges, normalize, romajiToHiragana } from "./search.js";
 
 const AVATAR = "https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/";
 const PAGE = 40;
-const VOICE = "https://ksc1008.github.io/arknights-voice-search-voices/voices/";
+const LANGS = [
+  ["ko", "한국어", "https://ksc1008.github.io/arknights-voice-search-voices/voices/"],
+  ["ja", "일본어", "https://ksc1008.github.io/arknights-voice-search-voices-ja/voices/"],
+  ["en", "영어", "https://ksc1008.github.io/arknights-voice-search-voices-en/voices/"],
+];
+let lang = "ko";
+const voiceBase = () => LANGS.find((l) => l[0] === lang)[2];
 const RARITY = [
   [6, "★★★★★★", "#F57F03"],
   [5, "★★★★★", "#FAEAB3"],
@@ -135,8 +141,13 @@ function renderOps(query) {
   for (let i = 0; i < chars.length; i++) {
     if (selRarity.size && !selRarity.has(tier(chars[i].rarity))) continue;
     if (selProf.size && !chars[i].profs.some((p) => selProf.has(p))) continue;
-    const n = chars[i].norm;
-    if (n.includes(q)) hits.push([n === q ? 0 : n.startsWith(q) ? 1 : 2, i]);
+    for (const n of chars[i].norms) {
+      const kq = lang === "ja" ? kanaQuery(query) : q;
+      if (kq && n.includes(kq)) {
+        hits.push([n === kq ? 0 : n.startsWith(kq) ? 1 : 2, i]);
+        break;
+      }
+    }
   }
   hits.sort((a, b) => a[0] - b[0] || chars[a[1]].name.length - chars[b[1]].name.length);
   for (const [, i] of hits.slice(0, 12)) {
@@ -162,6 +173,7 @@ function syncHash() {
   if (selRarity.size) p.set("r", [...selRarity].join(","));
   if (selProf.size) p.set("p", [...selProf].join(","));
   if (selTitle) p.set("t", selTitle);
+  if (lang !== "ko") p.set("l", lang);
   const h = p.toString();
   history.replaceState(null, "", h ? "#" + h : location.pathname + location.search);
 }
@@ -179,7 +191,14 @@ function run() {
     for (let i = 0; i < lines.length; i++) if (mask[i]) res.push([i, null]);
     return renderResults(res);
   }
-  worker.postMessage({ type: "search", id: ++reqId, q, mask });
+  worker.postMessage({ type: "search", id: ++reqId, q: lang === "ja" ? kanaQuery(q) || q : q, mask });
+}
+
+// Japanese: romaji input is searched as hiragana when it converts cleanly.
+function kanaQuery(q) {
+  if (!/[a-z]/i.test(q)) return normalize(q).text;
+  const h = romajiToHiragana(q);
+  return /[a-z]/i.test(h) ? normalize(q).text : normalize(h).text;
 }
 
 let timer = 0;
@@ -205,7 +224,27 @@ function updateMask() {
   }
 }
 
-function buildFilters(titles) {
+function setTitles(titles) {
+  const sel = $("title");
+  sel.replaceChildren(new Option("전체", ""));
+  for (const t of titles) sel.append(new Option(t, t));
+  if (selTitle && !titles.includes(selTitle)) selTitle = "";
+  sel.value = selTitle;
+}
+
+function buildFilters() {
+  const langEl = $("lang");
+  for (const [code, label] of LANGS) {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.dataset.v = code;
+    langEl.append(b);
+  }
+  langEl.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b && b.dataset.v !== lang) loadLang(b.dataset.v);
+  });
+
   const rar = $("rarity");
   for (const [r, label, color] of RARITY) {
     const b = document.createElement("button");
@@ -224,7 +263,6 @@ function buildFilters(titles) {
     prof.append(b);
   }
   const sel = $("title");
-  for (const t of titles) sel.append(new Option(t, t));
 
   const toggle = (set, root, parse) => (e) => {
     const b = e.target.closest(".chip-f");
@@ -252,7 +290,7 @@ function syncFilterUi() {
   $("title").value = selTitle;
 }
 
-function setFilter(charId) {
+function setFilter(charId, clearQuery = true) {
   const i = chars.findIndex((c) => c.id === charId);
   filterChar = i < 0 ? null : i;
   if (filterChar == null) {
@@ -261,8 +299,10 @@ function setFilter(charId) {
     chip.hidden = false;
     chip.querySelector("img").src = avatarUrl(chars[i].id);
     chip.querySelector("span").textContent = chars[i].name;
-    input.value = "";
-    input.focus();
+    if (clearQuery) {
+      input.value = "";
+      input.focus();
+    }
   }
   updateMask();
   run();
@@ -320,7 +360,7 @@ function play(cardEl, lineIdx) {
     raf = requestAnimationFrame(tick);
   };
   audio.onended = stop;
-  audio.src = `${VOICE}${lines[lineIdx][3]}.mp3`;
+  audio.src = `${voiceBase()}${lines[lineIdx][3]}.mp3`;
   audio.play().catch(() => {});
 }
 
@@ -328,42 +368,50 @@ new IntersectionObserver((entries) => {
   if (entries[0].isIntersecting && shown < results.length) renderMore();
 }, { rootMargin: "800px" }).observe($("sentinel"));
 
-async function init() {
-  const params = new URLSearchParams(location.hash.slice(1));
-  if (params.get("q")) input.value = params.get("q");
+let params = new URLSearchParams(location.hash.slice(1));
+let loadSeq = 0;
 
-  const data = await (await fetch("data/voices.json")).json();
+async function loadLang(code) {
+  const seq = ++loadSeq;
+  lang = code;
+  try { localStorage.setItem("lang", code); } catch {}
+  for (const b of $("lang").children) b.classList.toggle("on", b.dataset.v === code);
+  ready = false;
+  stop();
+  $("loading").classList.remove("done");
+  const keepChar = filterChar != null ? chars[filterChar].id : params.get("c");
+
+  const data = await (await fetch(`data/voices.${code}.json`)).json();
+  if (seq !== loadSeq) return;
   ops = data.ops;
   lines = data.lines;
-
+  chars = [];
   const idx = new Map();
-  for (const [key, charId, name, sub, rarity, prof] of ops) {
+  ops.forEach(([key, charId, name, sub, rarity, prof], i) => {
     if (!idx.has(charId)) {
       idx.set(charId, chars.length);
-      chars.push({ id: charId, name, rarity, profs: [prof], norm: normalize(name).text });
+      const norms = [normalize(name).text];
+      if (data.names) norms.push(...data.names[i].split(" ").map((n) => normalize(n).text));
+      chars.push({ id: charId, name, rarity, profs: [prof], norms });
     } else {
       const c = chars[idx.get(charId)];
       if (!c.profs.includes(prof)) c.profs.push(prof);
     }
-  }
+  });
   charOf = new Int32Array(lines.length);
   lines.forEach((l, i) => { charOf[i] = idx.get(ops[l[0]][1]); });
+  setTitles(data.titles || []);
 
-  buildFilters(data.titles || []);
-  for (const r of (params.get("r") || "").split(",")) if (r) selRarity.add(Number(r));
-  for (const p of (params.get("p") || "").split(",")) if (p) selProf.add(p);
-  selTitle = params.get("t") || "";
-  syncFilterUi();
-  updateMask();
-
+  filterChar = null;
+  worker?.terminate();
   worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === "ready") {
       ready = true;
       $("loading").classList.add("done");
-      if (params.get("c")) setFilter(params.get("c"));
-      else run();
+      if (keepChar && idx.has(keepChar)) setFilter(keepChar, false);
+      else setFilter(null, false);
     } else if (m.type === "result" && m.id === reqId) {
       const f = m.flat;
       const res = [];
@@ -371,8 +419,23 @@ async function init() {
       renderResults(res);
     }
   };
-  worker.postMessage({ type: "init", texts: lines.map((l) => l[2]) });
+  worker.postMessage({ type: "init", texts: lines.map((l) => (l[4] ? `${l[2]} ${l[4]}` : l[2])) });
+  params = new URLSearchParams();
+  renderResults([]);
   renderOps(input.value);
+}
+
+function init() {
+  if (params.get("q")) input.value = params.get("q");
+  buildFilters();
+  for (const r of (params.get("r") || "").split(",")) if (r) selRarity.add(Number(r));
+  for (const p of (params.get("p") || "").split(",")) if (p) selProf.add(p);
+  selTitle = params.get("t") || "";
+  syncFilterUi();
+  let saved = null;
+  try { saved = localStorage.getItem("lang"); } catch {}
+  const code = params.get("l") || saved || "ko";
+  loadLang(LANGS.some((l) => l[0] === code) ? code : "ko");
 }
 
 init();
