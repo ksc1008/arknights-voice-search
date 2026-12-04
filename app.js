@@ -43,6 +43,7 @@ let lastQuery = "";
 const selRarity = new Set();
 const selProf = new Set();
 let selTitle = "";
+let selUnreleased = false;
 let mask = null;
 const tier = (r) => (r <= 3 ? 3 : r);
 
@@ -144,9 +145,17 @@ function renderResults(res) {
 function renderOps(query) {
   opsRow.replaceChildren();
   const q = normalize(query).text;
-  if (!q || filterChar != null) return;
+  if (filterChar != null) return;
+  if (!q && !selUnreleased) return;
   const hits = [];
   for (let i = 0; i < chars.length; i++) {
+    if (chars[i].unreleased !== selUnreleased) continue;
+    if (!q) {
+      if (selRarity.size && !selRarity.has(tier(chars[i].rarity))) continue;
+      if (selProf.size && !chars[i].profs.some((p) => selProf.has(p))) continue;
+      hits.push([0, i]);
+      continue;
+    }
     if (selRarity.size && !selRarity.has(tier(chars[i].rarity))) continue;
     if (selProf.size && !chars[i].profs.some((p) => selProf.has(p))) continue;
     for (const n of chars[i].norms) {
@@ -157,8 +166,8 @@ function renderOps(query) {
       }
     }
   }
-  hits.sort((a, b) => a[0] - b[0] || chars[a[1]].name.length - chars[b[1]].name.length);
-  for (const [, i] of hits.slice(0, 12)) {
+  if (q) hits.sort((a, b) => a[0] - b[0] || chars[a[1]].name.length - chars[b[1]].name.length);
+  for (const [, i] of hits.slice(0, 80)) {
     const c = chars[i];
     const b = document.createElement("button");
     b.className = "op";
@@ -181,6 +190,7 @@ function syncHash() {
   if (selRarity.size) p.set("r", [...selRarity].join(","));
   if (selProf.size) p.set("p", [...selProf].join(","));
   if (selTitle) p.set("t", selTitle);
+  if (selUnreleased) p.set("u", "1");
   if (lang !== "ko") p.set("l", lang);
   const h = p.toString();
   history.replaceState(null, "", h ? "#" + h : location.pathname + location.search);
@@ -194,7 +204,7 @@ function run() {
   if (!ready) return;
   if (!q) {
     ++reqId;
-    if (filterChar == null) return renderResults([]);
+    if (filterChar == null && !sideFilters()) return renderResults([]);
     const res = [];
     for (let i = 0; i < lines.length; i++) if (mask[i]) res.push([i, null]);
     return renderResults(res);
@@ -215,15 +225,17 @@ input.addEventListener("input", () => {
   timer = setTimeout(run, 90);
 });
 
+const sideFilters = () => !!(selRarity.size || selProf.size || selTitle || selUnreleased);
+
+// Unreleased (CN-only) operators only show up when their filter is on.
 function updateMask() {
-  const active = filterChar != null || selRarity.size || selProf.size || selTitle;
-  $("reset").hidden = !(selRarity.size || selProf.size || selTitle);
-  $("filterBtn").classList.toggle("active", !!(selRarity.size || selProf.size || selTitle));
-  if (!active) { mask = null; return; }
+  $("reset").hidden = !sideFilters();
+  $("filterBtn").classList.toggle("active", sideFilters());
   mask = new Uint8Array(lines.length);
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     const op = ops[l[0]];
+    if (!!op[6] !== selUnreleased) continue;
     if (filterChar != null && charOf[i] !== filterChar) continue;
     if (selRarity.size && !selRarity.has(tier(op[4]))) continue;
     if (selProf.size && !selProf.has(op[5])) continue;
@@ -285,7 +297,12 @@ function buildFilters() {
   prof.addEventListener("click", toggle(selProf, prof, String));
   sel.addEventListener("change", () => { selTitle = sel.value; updateMask(); run(); });
   $("reset").addEventListener("click", () => {
-    selRarity.clear(); selProf.clear(); selTitle = "";
+    selRarity.clear(); selProf.clear(); selTitle = ""; selUnreleased = false;
+    syncFilterUi(); updateMask(); run();
+  });
+  $("unreleased").addEventListener("click", () => {
+    selUnreleased = !selUnreleased;
+    if (filterChar != null && chars[filterChar].unreleased !== selUnreleased) setFilter(null, false);
     syncFilterUi(); updateMask(); run();
   });
   $("filterBtn").addEventListener("click", () => document.body.classList.add("drawer"));
@@ -296,6 +313,7 @@ function syncFilterUi() {
   for (const b of $("rarity").children) b.classList.toggle("on", selRarity.has(Number(b.dataset.v)));
   for (const b of $("prof").children) b.classList.toggle("on", selProf.has(b.dataset.v));
   $("title").value = selTitle;
+  $("unreleased").classList.toggle("on", selUnreleased);
 }
 
 function setFilter(charId, clearQuery = true) {
@@ -317,6 +335,12 @@ function setFilter(charId, clearQuery = true) {
 }
 
 chip.addEventListener("click", () => { setFilter(null); input.focus(); });
+opsRow.addEventListener("wheel", (e) => {
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && opsRow.scrollWidth > opsRow.clientWidth) {
+    opsRow.scrollLeft += e.deltaY;
+    e.preventDefault();
+  }
+}, { passive: false });
 opsRow.addEventListener("click", (e) => {
   const b = e.target.closest(".op");
   if (b) setFilter(b.dataset.char);
@@ -401,7 +425,7 @@ async function loadLang(code) {
       const norms = [normalize(name).text];
       if (data.native) norms.push(normalize(data.native[i]).text);
       if (data.names) norms.push(...data.names[i].split(" ").map((n) => normalize(n).text));
-      chars.push({ id: charId, name, rarity, profs: [prof], norms });
+      chars.push({ id: charId, name, rarity, profs: [prof], norms, unreleased: !!ops[i][6] });
     } else {
       const c = chars[idx.get(charId)];
       if (!c.profs.includes(prof)) c.profs.push(prof);
@@ -440,6 +464,7 @@ function init() {
   for (const r of (params.get("r") || "").split(",")) if (r) selRarity.add(Number(r));
   for (const p of (params.get("p") || "").split(",")) if (p) selProf.add(p);
   selTitle = params.get("t") || "";
+  selUnreleased = params.get("u") === "1";
   syncFilterUi();
   let saved = null;
   try { saved = localStorage.getItem("lang"); } catch {}

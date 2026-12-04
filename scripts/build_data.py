@@ -124,7 +124,7 @@ def add_unreleased(out, unreleased, ko_titles):
     for n, (char_id, info, words) in enumerate(unreleased, 1):
         op = len(out["ops"])
         rarity = int(str(info.get("rarity", "TIER_1")).replace("TIER_", "") or 1)
-        out["ops"].append([char_id, char_id, f"알 수 없음 {n}", "", rarity, info.get("profession", ""), 1])
+        out["ops"].append([char_id, char_id, f"미출시 {n}", "", rarity, info.get("profession", ""), 1])
         if "native" in out:
             out["native"].append("")
         if "names" in out:

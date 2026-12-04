@@ -81,10 +81,12 @@ header {
 
 .ops {
   max-width: 720px; margin: 10px auto 0;
-  display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+  display: flex; gap: 8px; overflow-x: auto;
 }
 .ops:empty { display: none; }
-.ops::-webkit-scrollbar { display: none; }
+.ops { padding-bottom: 6px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; overscroll-behavior-x: contain; }
+.ops::-webkit-scrollbar { height: 6px; }
+.ops::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
 .op {
   flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px;
   width: 64px; padding: 4px 0; border: 0; background: none; cursor: pointer;
@@ -221,3 +223,6 @@ footer { padding: 8px 16px 28px; text-align: center; color: var(--muted); font-s
 
 .card .text.voice-only { display: flex; align-items: center; height: 26px; color: var(--muted); }
 .card .text.voice-only svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.chip-f.unreleased { background: transparent; color: var(--text); border-color: var(--line); font-size: 12.5px; }
+.chip-f.unreleased.on { background: var(--mark); border-color: var(--accent); }
