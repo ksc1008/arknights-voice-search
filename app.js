@@ -1,6 +1,6 @@
 import { highlightRanges, normalize, romajiToHiragana } from "./search.js";
 
-const AVATAR = "https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/";
+const AVATAR = "avatars/";
 const PAGE = 40;
 // Cloudflare Worker in front of the R2 bucket (code: ksc1008/arknights-voice-search-voices/worker).
 const VOICE_BASE = "https://arknights-voices.ksc1008-c9a.workers.dev";
@@ -47,13 +47,13 @@ let selUnreleased = false;
 let mask = null;
 const tier = (r) => (r <= 3 ? 3 : r);
 
-const avatarUrl = (key) => AVATAR + encodeURIComponent(key) + ".png";
+let avatarKeys = null; // keys that have a mirrored avatar (avatars/index.json)
+const avatarUrl = (key) => AVATAR + key.replace(/#/g, "__") + ".webp";
 
+// Skins and voice variants fall back to the operator's base avatar.
 function setAvatar(el, key, fallback) {
-  const img = new Image();
-  img.onload = () => { el.style.backgroundImage = `url("${img.src}")`; };
-  img.onerror = () => { if (fallback && fallback !== key) setAvatar(el, fallback, null); };
-  img.src = avatarUrl(key);
+  const use = !avatarKeys || avatarKeys.has(key) ? key : fallback;
+  el.style.backgroundImage = `url("${avatarUrl(use)}")`;
 }
 
 function highlighted(text, query) {
@@ -459,6 +459,7 @@ async function loadLang(code) {
 }
 
 function init() {
+  fetch("avatars/index.json").then((r) => r.json()).then((k) => { avatarKeys = new Set(k); }).catch(() => {});
   if (params.get("q")) input.value = params.get("q");
   buildFilters();
   for (const r of (params.get("r") || "").split(",")) if (r) selRarity.add(Number(r));
